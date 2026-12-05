@@ -18,6 +18,8 @@ export function TxModal({ open, onClose, initial }: { open: boolean; onClose: ()
   const sb = supabaseBrowser();
   const { accounts, categories, bump } = useData();
   const activeAccounts = accounts.filter((a) => !a.archived);
+  // initial sin id = borrador precargado (ej: "Pagar tarjeta"), se inserta como nuevo
+  const isEdit = !!initial?.id;
 
   const [type, setType] = useState<TxType>("expense");
   const [amount, setAmount] = useState("");
@@ -188,8 +190,8 @@ export function TxModal({ open, onClose, initial }: { open: boolean; onClose: ()
       note: [note.trim(), scan?.docLabel].filter(Boolean).join(" · ").slice(0, 200) || null,
     };
     setSaving(true);
-    const { error } = initial
-      ? await sb.from("transactions").update(payload).eq("id", initial.id)
+    const { error } = isEdit
+      ? await sb.from("transactions").update(payload).eq("id", initial!.id)
       : await sb.from("transactions").insert(payload);
     setSaving(false);
     if (error) return setErr(error.message);
@@ -209,7 +211,7 @@ export function TxModal({ open, onClose, initial }: { open: boolean; onClose: ()
   }
 
   async function remove() {
-    if (!initial || !confirm("¿Eliminar este movimiento?")) return;
+    if (!isEdit || !initial || !confirm("¿Eliminar este movimiento?")) return;
     setSaving(true);
     const { error } = await sb.from("transactions").delete().eq("id", initial.id);
     setSaving(false);
@@ -221,7 +223,7 @@ export function TxModal({ open, onClose, initial }: { open: boolean; onClose: ()
   const tone = type === "expense" ? "text-red-600" : type === "income" ? "text-emerald-600" : "text-brand-600";
 
   return (
-    <Modal open={open} onClose={() => (scannerOpen ? setScannerOpen(false) : onClose())} title={initial ? "Editar movimiento" : "Nuevo movimiento"}>
+    <Modal open={open} onClose={() => (scannerOpen ? setScannerOpen(false) : onClose())} title={isEdit ? "Editar movimiento" : "Nuevo movimiento"}>
       <Scanner open={scannerOpen} onClose={() => setScannerOpen(false)} onResult={onQR} onPhoto={(f) => void onPhoto(f)} />
       <form
         onSubmit={(e) => {
@@ -245,7 +247,7 @@ export function TxModal({ open, onClose, initial }: { open: boolean; onClose: ()
           ]}
         />
 
-        {!initial && (
+        {!isEdit && (
           <div className="space-y-2">
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0])} />
             {scanStatus ? (
@@ -367,7 +369,7 @@ export function TxModal({ open, onClose, initial }: { open: boolean; onClose: ()
         )}
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label={type === "transfer" ? "Desde" : "Cuenta"}>
+          <Field label={type === "transfer" ? "Desde" : type === "expense" ? "Pagado con" : "Cuenta"}>
             <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
               {activeAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -406,13 +408,13 @@ export function TxModal({ open, onClose, initial }: { open: boolean; onClose: ()
         {err && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">{err}</p>}
 
         <div className="flex gap-2">
-          {initial && (
+          {isEdit && (
             <Button type="button" variant="secondary" onClick={remove} disabled={saving} aria-label="Eliminar">
               <Trash2 size={16} className="text-red-600" />
             </Button>
           )}
           <Button type="submit" size="lg" className="flex-1" disabled={saving}>
-            {saving ? "Guardando…" : initial ? "Guardar cambios" : "Agregar"}
+            {saving ? "Guardando…" : isEdit ? "Guardar cambios" : "Agregar"}
           </Button>
         </div>
       </form>

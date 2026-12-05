@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { Archive, ArchiveRestore, ArrowLeftRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useData } from "@/lib/data";
-import { fmtMoney, parseAmount } from "@/lib/format";
+import { fmtMoney, localISO, parseAmount } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { ACCOUNT_TYPES, type Account, type AccountType } from "@/lib/types";
+import { ACCOUNT_TYPES, type Account, type AccountType, type Transaction } from "@/lib/types";
 import { ACCOUNT_ICONS, PALETTE } from "@/components/icons";
 import { useQuickAdd } from "@/components/Shell";
 import { Button, Card, Field, Input, Modal, PageHeader, Select, cx } from "@/components/ui";
@@ -21,6 +21,15 @@ export default function Cuentas() {
   const archived = accounts.filter((a) => a.archived);
   const assets = active.filter((a) => a.balance >= 0).reduce((s, a) => s + a.balance, 0);
   const debts = active.filter((a) => a.balance < 0).reduce((s, a) => s + a.balance, 0);
+
+  // Pagar tarjeta = transferencia desde la primera cuenta que no es tarjeta: las compras ya contaron como gasto
+  const payFrom = active.find((a) => a.type !== "card");
+  const payCard = (card: Account) =>
+    openTx({
+      id: "", type: "transfer", amount: Math.round(-card.balance * 100) / 100, date: localISO(),
+      account_id: payFrom!.id, transfer_account_id: card.id, category_id: null, recurring_id: null,
+      note: "Pago tarjeta", created_at: "",
+    } satisfies Transaction);
 
   return (
     <div>
@@ -51,7 +60,10 @@ export default function Cuentas() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {active.map((a) => <AccountCard key={a.id} a={a} onEdit={() => { setEdit(a); setOpen(true); }} />)}
+        {active.map((a) => (
+          <AccountCard key={a.id} a={a} onEdit={() => { setEdit(a); setOpen(true); }}
+            onPay={a.type === "card" && a.balance < 0 && payFrom ? () => payCard(a) : undefined} />
+        ))}
       </div>
 
       {archived.length > 0 && (
@@ -72,7 +84,7 @@ export default function Cuentas() {
   );
 }
 
-function AccountCard({ a, onEdit }: { a: Account; onEdit: () => void }) {
+function AccountCard({ a, onEdit, onPay }: { a: Account; onEdit: () => void; onPay?: () => void }) {
   const Icon = ACCOUNT_ICONS[a.type];
   return (
     <Card className="group p-5">
@@ -87,6 +99,7 @@ function AccountCard({ a, onEdit }: { a: Account; onEdit: () => void }) {
       <p className="mt-4 font-semibold text-slate-900 dark:text-white">{a.name}</p>
       <p className="text-xs text-slate-500">{ACCOUNT_TYPES[a.type]}</p>
       <p className={cx("mt-3 text-2xl font-bold tabular-nums", a.balance < 0 && "text-red-600")}>{fmtMoney(a.balance)}</p>
+      {onPay && <Button size="sm" className="mt-3 w-full" onClick={onPay}>Pagar</Button>}
     </Card>
   );
 }
